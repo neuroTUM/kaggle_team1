@@ -126,7 +126,7 @@ def main(config: DictConfig):
 
     results, predictions = [], []
     for subject in sorted(set(eeg_test_data.subject_list)):
-        print(f"{subject}: loading")
+        print(f"\n{subject}: loading")
         X_parts, y_parts = [], []
         for signal, markers in eeg_data[subject]:
             signal = signal.get_data(picks="eeg")
@@ -162,6 +162,7 @@ def main(config: DictConfig):
         )
         fold_acc = []
         for k, (tr, va) in enumerate(folds.split(X, y)):
+            print(f"Testing fold {k}:")
             model = train(config, X[tr], y[tr], seed + k, device)
             fold_acc.append(float((predict(model, X[va], device) == y[va]).mean()))
         acc = float(np.mean(fold_acc))
@@ -171,6 +172,7 @@ def main(config: DictConfig):
         results.append({"subject": subject, "cv_accuracy": acc})
 
         # Final model on all training trials, then predict the test trials
+        print("Train on all trials:")
         model = train(config, X, y, seed, device)
         names = {v: k for k, v in LABELS.items()}
         predictions += [names[p] for p in predict(model, X_test, device)]
