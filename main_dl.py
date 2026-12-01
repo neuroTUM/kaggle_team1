@@ -4,7 +4,7 @@ Only DL-allowed preprocessing is used: mean removal, 50 Hz notch, 1-100 Hz band-
 and per-trial z-scoring. Runs 1-3 are the training data; the test file is predicted.
 """
 
-from collections import defaultdict
+from collections import deque
 from pathlib import Path
 
 import hydra
@@ -16,17 +16,12 @@ from hydra.utils import instantiate, to_absolute_path
 from omegaconf import DictConfig
 from sklearn.model_selection import StratifiedKFold
 from torch import nn
+from tqdm import tqdm
+
+from data.eegdata import EEGData
 
 EEG_CHANNELS = ["Fz", "C3", "Cz", "C4", "PO7", "Pz", "PO8", "Oz"]
 LABELS = {"rest": 0, "move": 1}
-
-
-def load_csv(path: Path) -> tuple[np.ndarray, np.ndarray]:
-    """Return the EEG signal (channels, samples) and the marker column"""
-    df = pd.read_csv(path, dtype={"Marker_val": str})
-    signal = df[EEG_CHANNELS].to_numpy().T
-    markers = df["Marker_val"].fillna("").to_numpy(dtype=str)
-    return signal, markers
 
 
 def epoch(signal, markers, cue_names, preprocessing, window, fs, file_name):
@@ -82,7 +77,9 @@ def train(
     generator = torch.Generator().manual_seed(seed)
 
     model.train()
-    for _ in range(config.training.epochs):
+    running_loss = deque(maxlen=10)
+    pbar = tqdm(range(config.training.epochs), desc="Epoch")
+    for _ in pbar:
         # Shuffle on the CPU generator so the order is the same on every device
         order = torch.randperm(len(X_t), generator=generator).to(device)
         for i in range(0, len(order), config.training.batch_size):
@@ -90,8 +87,14 @@ def train(
             if len(batch) < 2:  # BatchNorm needs more than one sample
                 continue
             optimizer.zero_grad()
-            loss_fn(model(X_t[batch]), y_t[batch]).backward()
+            loss = loss_fn(model(X_t[batch]), y_t[batch])
+
+            loss.backward()
+            running_loss.append(loss.item())
             optimizer.step()
+
+        pbar.set_postfix(loss=sum(running_loss) / len(running_loss))
+
     return model
 
 
@@ -113,23 +116,20 @@ def main(config: DictConfig):
         torch.backends.cudnn.benchmark = False
     else:
         print("Using CPU")
-    preprocessing = instantiate(config.preprocessing)
+    preprocessing = instantiate(config.preprocessing.preprocessing)
     out_dir = Path(HydraConfig.get().runtime.output_dir)
 
-    train_files = defaultdict(list)
-    for path in sorted(Path(to_absolute_path(config.data.path)).glob("*.csv")):
-        train_files[path.name[:4]].append(path)  # "S001-001_eeg.csv" -> "S001"
-    test_files = {
-        p.name[:4]: p
-        for p in sorted(Path(to_absolute_path(config.data.test_path)).glob("*.csv"))
-    }
+    print("Loading training data...")
+    eeg_data = EEGData(to_absolute_path(config.data.path), fs, lazy_load=True)
+    print("Loading test data...")
+    eeg_test_data = EEGData(to_absolute_path(config.data.test_path), fs, lazy_load=True)
 
     results, predictions = [], []
-    for subject in sorted(test_files):
-        print(f"{subject}: loading")
+    for subject in sorted(set(eeg_test_data.subject_list)):
+        print(f"\n{subject}: loading")
         X_parts, y_parts = [], []
-        for path in train_files[subject]:
-            signal, markers = load_csv(path)
+        for signal, markers in eeg_data[subject]:
+            signal = signal.get_data(picks="eeg")
             trials, cues = epoch(
                 signal,
                 markers,
@@ -137,13 +137,14 @@ def main(config: DictConfig):
                 preprocessing,
                 config.window,
                 fs,
-                path.name,
+                subject,
             )
             X_parts.append(trials)
             y_parts.append([LABELS[c] for c in cues])
         X, y = zscore(np.concatenate(X_parts)), np.concatenate(y_parts)
 
-        signal, markers = load_csv(test_files[subject])
+        signal, markers = eeg_test_data[subject][0]  # Expect only one
+        signal = signal.get_data(picks="eeg")
         X_test, _ = epoch(
             signal,
             markers,
@@ -151,7 +152,7 @@ def main(config: DictConfig):
             preprocessing,
             config.window,
             fs,
-            test_files[subject].name,
+            subject,
         )
         X_test = zscore(X_test)
 
@@ -161,6 +162,7 @@ def main(config: DictConfig):
         )
         fold_acc = []
         for k, (tr, va) in enumerate(folds.split(X, y)):
+            print(f"Testing fold {k}:")
             model = train(config, X[tr], y[tr], seed + k, device)
             fold_acc.append(float((predict(model, X[va], device) == y[va]).mean()))
         acc = float(np.mean(fold_acc))
@@ -170,6 +172,7 @@ def main(config: DictConfig):
         results.append({"subject": subject, "cv_accuracy": acc})
 
         # Final model on all training trials, then predict the test trials
+        print("Train on all trials:")
         model = train(config, X, y, seed, device)
         names = {v: k for k, v in LABELS.items()}
         predictions += [names[p] for p in predict(model, X_test, device)]
