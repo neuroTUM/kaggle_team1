@@ -1,14 +1,30 @@
 defaults:
   - preprocessing: preprocessing
   - feature_extraction: feature_extraction
+  - model: family_fusion
   - _self_
   - override hydra/job_logging: disabled
   - override hydra/hydra_logging: disabled
+
+# The slow potential lies below 1 Hz, so the band-pass starts at 0.1 Hz.
+# Bands 0 to 4 are the rhythms, band 5 is the slow potential, band 6 is its reference
+preprocessing:
+  preprocessing:
+    low: 0.1
+  filtering:
+    bands: [[1, 4], [4, 8], [8, 13], [13, 20], [20, 30], [0.1, 2], [1, 30]]
 
 data:
   path: "../bci-kaggle/low-cost-motor-imagery-decoding-for-rehab/Training set"
   sampling_rate: 250
 
 window:
-  tmin: 0.5
-  tmax: 4.5
+  tmin: -3.0
+  tmax: 5.0
+
+# Channels of tangent_space and slow_potential: Fz, C3, Cz, C4, PO7, Pz, PO8, Oz
+channels: [0, 1, 2, 3, 4, 5, 6, 7]
+
+cleaning:
+  asr: false
+  ica: false

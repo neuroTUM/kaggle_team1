@@ -1,0 +1,5 @@
+_target_: models.ml.family_fusion.FamilyFusion
+weights:
+  tangent_space: 1.0
+  slow_potential: 1.5
+  time_domain_parameters: 0.5

@@ -10,14 +10,13 @@ class TimeDomainParameters(FeatureExtractionClass):
     (Laplacian); None keeps the channels as they are
     """
 
-    def __init__(self, order, neighbours=None):
+    def __init__(self, sampling_rate, tmin, window, order, neighbours=None, bands=None):
+        super().__init__(sampling_rate, tmin, window, bands)
         self.order = order
         self.neighbours = neighbours
 
-    def fit(self, X, y=None):
-        return self
-
     def transform(self, X):
+        X = self.take_window(self.select(X), self.window)
         if self.neighbours is not None:
             X = laplacian(X, self.neighbours)
         parameters = [
