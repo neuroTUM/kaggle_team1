@@ -2,6 +2,7 @@
 
 import numpy as np
 from pyriemann.geometry.base import invsqrtm
+from pyriemann.geometry.mean import mean_riemann
 
 
 def covariance(trials):
@@ -34,3 +35,12 @@ def own_trial_whiteners(fixation_matrices, n_samples):
 def whiten(matrices, whiteners):
     """W C W for every covariance matrix C and its whitening matrix W"""
     return whiteners @ matrices @ whiteners
+
+
+def recenter(matrices):
+    """Move the Riemannian mean of a set of covariance matrices to the identity (Zanini et al. 2018)
+
+    The mean is computed from the matrices themselves, without labels, so it can be applied
+    to unlabeled test trials. Pass the trials of one recording (or subject) at a time.
+    """
+    return whiten(matrices, invsqrtm(mean_riemann(matrices)))
