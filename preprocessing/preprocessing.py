@@ -52,10 +52,15 @@ class Preprocessing:
         tmax: float,
         fs: int,
     ):
-        """Cut one trial per cue, from cue + tmin to cue + tmax seconds"""
+        """Cut one trial per cue, from cue + tmin to cue + tmax seconds
+
+        A cue is skipped if this window reaches outside the recording.
+        """
         onsets = np.flatnonzero(np.isin(markers, cue_names))
         start = round(tmin * fs)
         length = round((tmax - tmin) * fs)
+        first = onsets + start
+        onsets = onsets[(first >= 0) & (first + length <= signal.shape[-1])]
         trials = [
             signal[..., onset + start : onset + start + length] for onset in onsets
         ]

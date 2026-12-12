@@ -1,21 +1,33 @@
-use: tangent_space
+# `bands` are positions in preprocessing.filtering.bands,
+# `window` and `fixation` are in seconds relative to the cue
+use: [tangent_space, slow_potential, time_domain_parameters]
 
 tangent_space:
   _target_: feature_extraction.tangent_space.TangentSpaceFeatures
-  estimator: oas
-  metric: riemann
+  sampling_rate: ${data.sampling_rate}
+  tmin: ${window.tmin}
+  window: [0.5, 5.0]
+  fixation: [-3.0, 0.0]
+  bands: [0, 1, 2, 3, 4]
+  channels: ${channels}
 
 slow_potential:
   _target_: feature_extraction.slow_potential.SlowPotentialFeatures
   sampling_rate: ${data.sampling_rate}
   tmin: ${window.tmin}
-  baseline: [null, 0]
-  start: 0.5
+  window: [0.5, 2.5]
   window_length: 0.2
-  channels: [0, 1, 2, 3, 5] # Fz, C3, Cz, C4, Pz
+  baseline: [-0.5, 0.0]
+  fixation: [-3.0, 0.0]
+  bands: [5, 6] # the slow signal, then the band whose fixation period is the reference
+  channels: ${channels}
 
 time_domain_parameters:
   _target_: feature_extraction.time_domain_parameters.TimeDomainParameters
+  sampling_rate: ${data.sampling_rate}
+  tmin: ${window.tmin}
+  window: [0.5, 4.5]
+  bands: [0, 1, 2, 3, 4]
   order: 1
   # 4 nearest neighbours of Fz, C3, Cz, C4, PO7, Pz, PO8, Oz
   neighbours:
