@@ -10,6 +10,7 @@ tangent_space:
   fixation: [-3.0, 0.0]
   bands: [0, 1, 2, 3, 4]
   channels: ${channels}
+  recenter: true # test-time normalization: each recording's mean covariance -> identity
 
 slow_potential:
   _target_: feature_extraction.slow_potential.SlowPotentialFeatures
